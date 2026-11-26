@@ -36,8 +36,17 @@ test -f /src/_config.yml
 test -f /tmp/_site/index.html
 (apt-get update -qq && apt-get install -y -qq --no-install-recommends libcurl4) >/dev/null
 # Its native extensions (io-event) compile under amd64 emulation on an arm64 host, where gcc now and then segfaults
-# (local_ci 2026-11-14): one retry absorbs that flake; a second failure is real.
-gem install html-proofer -v "$PROOFER" --no-document --quiet || gem install html-proofer -v "$PROOFER" --no-document --quiet
+# (local_ci 2026-11-14). A crash can also leave a "successful" install with a broken IO_Event.so (local_ci 2026-11-26:
+# undefined symbol Init_IO_Event_Selector_EPoll), so each try is proven by loading the extension, and a failed try
+# removes the io-event remnants before the next; three failed tries are real.
+ok=
+for try in 1 2 3; do
+  if gem install html-proofer -v "$PROOFER" --no-document --quiet && ruby -e "require %q(io/event)"; then ok=1; break; fi
+  echo "jekyll_build.sh: html-proofer install try $try failed; cleaning io-event and retrying" >&2
+  gem uninstall -aIx io-event >/dev/null 2>&1 || true
+  rm -rf /usr/local/bundle/gems/io-event-* /usr/local/bundle/extensions/*/*/io-event-* /usr/local/bundle/specifications/io-event-*
+done
+test -n "$ok"
 # --swap-urls takes `regex:replacement` pairs, a colon inside a regex escaped as `\:`.
 swap=$(ruby -ryaml -e "c = YAML.load_file(%q(/src/_config.yml)); u, b = c[%q(url)].to_s, c[%q(baseurl)].to_s
   puts [u + b, b].reject(&:empty?).map { |s| %q(^) + Regexp.escape(s).gsub(%q(:), %q(\\:)) + %q(:) }.join(%q(,))")

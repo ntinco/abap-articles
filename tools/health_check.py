@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Publication contracts of `_posts/`: EN/DE/ES sets, front matter, and the visible anonymization note."""
+"""Publication contracts of `_posts/`: EN/DE/ES sets, front matter, and the visible anonymization note; workflow actions
+pinned to a commit SHA."""
 from __future__ import annotations
 
 import argparse
@@ -14,6 +15,16 @@ import yaml  # PyYAML, pinned in tools/requirements.txt
 ROOT = Path(__file__).resolve().parents[1]
 LANGS = {"en", "de", "es"}
 KEYS = ("layout", "title", "date", "lang", "categories", "description", "translations")
+USES = re.compile(r"^\s*(?:-\s*)?uses:\s*([^\s#]+)", re.MULTILINE)
+PINNED = re.compile(r"[^@\s]+@[0-9a-f]{40}")  # an action pinned to a full commit SHA (ai/upstreams.json moves pins)
+
+
+def unpinned_actions(root: Path) -> list[str]:
+    """Every `uses:` of a workflow that is not pinned to a full commit SHA (a local `./` action is exempt)."""
+    return [f"{path.relative_to(root)}: {ref} is not pinned to a commit SHA: use owner/action@<40-hex sha> # vX.Y.Z"
+            for path in sorted((root / ".github" / "workflows").glob("*.y*ml"))
+            for ref in USES.findall(path.read_text(encoding="utf-8"))
+            if not ref.startswith("./") and not PINNED.fullmatch(ref)]
 
 
 def front_matter(text: str) -> tuple[dict, str]:
@@ -58,7 +69,7 @@ def problems(root: Path = ROOT) -> list[str]:
             found.append(f"{path.name}: missing visible production-protection note")
     found += [f"{day}: publication set must contain EN/DE/ES, found {sorted(langs)}"
               for day, langs in by_date.items() if langs != LANGS]
-    return found
+    return found + unpinned_actions(root)
 
 
 def main(argv: list[str] | None = None) -> int:

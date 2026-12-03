@@ -48,6 +48,16 @@ class HealthCheckTests(unittest.TestCase):
             self.write(Path(tmp), text=POST.replace('<p class="note">safe</p>', "body"))
             self.assertEqual(len(health_check.problems(Path(tmp))), 3)
 
+    def test_a_workflow_action_not_pinned_to_a_sha_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.write(Path(tmp))
+            flows = Path(tmp) / ".github/workflows"
+            flows.mkdir(parents=True)
+            (flows / "ci.yml").write_text("steps:\n  - uses: actions/checkout@v4\n"
+                                          "  - uses: actions/setup-python@" + "a" * 40 + " # v5\n  - uses: ./local\n")
+            self.assertEqual([p.split(":")[1].strip() for p in health_check.problems(Path(tmp))],
+                             ["actions/checkout@v4 is not pinned to a commit SHA"])
+
     def test_invalid_yaml_is_a_problem_not_a_crash(self):
         with tempfile.TemporaryDirectory() as tmp:
             self.write(Path(tmp), text="---\ntitle: [unclosed\n---\nbody\n")

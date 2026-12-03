@@ -56,7 +56,23 @@ class HealthCheckTests(unittest.TestCase):
             (flows / "ci.yml").write_text("steps:\n  - uses: actions/checkout@v4\n"
                                           "  - uses: actions/setup-python@" + "a" * 40 + " # v5\n  - uses: ./local\n")
             self.assertEqual([p.split(":")[1].strip() for p in health_check.problems(Path(tmp))],
-                             ["actions/checkout@v4 is not pinned to a commit SHA"])
+                             ["actions/checkout@v4 is not pinned"])
+
+    def test_pins_are_read_as_yaml_quoted_flow_and_docker_digest(self):
+        sha, digest = "b" * 40, "c" * 64
+        with tempfile.TemporaryDirectory() as tmp:
+            self.write(Path(tmp))
+            flows = Path(tmp) / ".github/workflows"
+            flows.mkdir(parents=True)
+            (flows / "ci.yml").write_text(
+                "jobs:\n  t:\n    steps:\n"
+                f'      - uses: "actions/checkout@{sha}"  # v4\n'
+                f"      - uses: 'actions/cache@{sha}'\n"
+                f"      - uses: docker://alpine@sha256:{digest}\n"
+                "      - {uses: actions/setup-node@v4}\n"
+                "      - uses: docker://alpine:3\n")
+            self.assertEqual([p.split(": ")[1] for p in health_check.problems(Path(tmp))],
+                             ["actions/setup-node@v4 is not pinned", "docker://alpine:3 is not pinned"])
 
     def test_invalid_yaml_is_a_problem_not_a_crash(self):
         with tempfile.TemporaryDirectory() as tmp:

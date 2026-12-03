@@ -15,16 +15,31 @@ import yaml  # PyYAML, pinned in tools/requirements.txt
 ROOT = Path(__file__).resolve().parents[1]
 LANGS = {"en", "de", "es"}
 KEYS = ("layout", "title", "date", "lang", "categories", "description", "translations")
-USES = re.compile(r"^\s*(?:-\s*)?uses:\s*([^\s#]+)", re.MULTILINE)
-PINNED = re.compile(r"[^@\s]+@[0-9a-f]{40}")  # an action pinned to a full commit SHA (ai/upstreams.json moves pins)
+# an action pinned to a full commit SHA (ai/upstreams.json moves pins), or a Docker action pinned to its image digest
+PINNED = re.compile(r"[^@\s]+@[0-9a-f]{40}|docker://[^@\s]+@sha256:[0-9a-f]{64}")
+
+
+def uses_values(node) -> list[str]:
+    """Every `uses:` string of a parsed workflow, block or flow style, quoted or not."""
+    if isinstance(node, dict):
+        return [v for k, v in node.items() if k == "uses" and isinstance(v, str)] + \
+            [u for k, v in node.items() if k != "uses" for u in uses_values(v)]
+    return [u for v in node for u in uses_values(v)] if isinstance(node, list) else []
 
 
 def unpinned_actions(root: Path) -> list[str]:
-    """Every `uses:` of a workflow that is not pinned to a full commit SHA (a local `./` action is exempt)."""
-    return [f"{path.relative_to(root)}: {ref} is not pinned to a commit SHA: use owner/action@<40-hex sha> # vX.Y.Z"
-            for path in sorted((root / ".github" / "workflows").glob("*.y*ml"))
-            for ref in USES.findall(path.read_text(encoding="utf-8"))
-            if not ref.startswith("./") and not PINNED.fullmatch(ref)]
+    """Every `uses:` of a workflow not pinned to a full commit SHA or image digest (a local `./` action is exempt)."""
+    found: list[str] = []
+    for path in sorted((root / ".github" / "workflows").glob("*.y*ml")):
+        try:
+            refs = uses_values(yaml.safe_load(path.read_text(encoding="utf-8")))
+        except yaml.YAMLError as exc:
+            found.append(f"{path.relative_to(root)}: workflow is not valid YAML: {str(exc).splitlines()[0]}")
+            continue
+        found += [f"{path.relative_to(root)}: {ref} is not pinned: use owner/action@<40-hex sha> # vX.Y.Z "
+                  f"or docker://image@sha256:<64-hex>" for ref in refs
+                  if not ref.startswith("./") and not PINNED.fullmatch(ref.strip())]
+    return found
 
 
 def front_matter(text: str) -> tuple[dict, str]:

@@ -3,7 +3,6 @@
 pinned to a commit SHA."""
 from __future__ import annotations
 
-import argparse
 import json
 import re
 import sys
@@ -88,7 +87,8 @@ def problems(root: Path = ROOT) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    import cli_kit  # noqa: PLC0415  agent-core shared: a wrong call gets its call forms and --contract (E3)
+    parser = cli_kit.parser(None, description=__doc__, allow_abbrev=True)
     parser.add_argument("--json", action="store_true", help="print {posts, sets, problems} as JSON")
     args = parser.parse_args(argv)
     found = problems()

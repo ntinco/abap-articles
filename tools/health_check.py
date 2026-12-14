@@ -88,7 +88,9 @@ def problems(root: Path = ROOT) -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     import cli_kit  # noqa: PLC0415  agent-core shared: a wrong call gets its call forms and --contract (E3)
-    parser = cli_kit.parser(None, description=__doc__, allow_abbrev=True)
+    parser = cli_kit.parser(None, ["python3 ~/gh/abap-articles/tools/health_check.py [--json]"], description=__doc__,
+                            allow_abbrev=True, exits={0: "every publication contract holds",
+                                                      1: "problems found: one FAIL line each, or `problems` in --json"})
     parser.add_argument("--json", action="store_true", help="print {posts, sets, problems} as JSON")
     args = parser.parse_args(argv)
     found = problems()
